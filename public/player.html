@@ -9,14 +9,14 @@
       margin: 0; padding: 0; height: 100%; width: 100%;
       background: #000; overflow: hidden; cursor: none;
     }
-    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     #stage img, #stage video {
       max-width: 100%; max-height: 100%;
       width: 100%; height: 100%;
-      object-fit: contain;   /* change to "cover" to fill and crop */
+      object-fit: cover;   /* fill the screen, cropping overflow (was: contain) */
       background: #000;
     }
-    #stage canvas { max-width: 100%; max-height: 100%; background: #000; }
+    #stage canvas { background: #000; flex: none; }  /* keep intrinsic size; centered + cropped by the stage */
     .msg {
       color: #666; font-family: system-ui, sans-serif; font-size: 2vw; text-align: center;
     }
@@ -94,7 +94,8 @@
           return advance();
         }
         const base = page.getViewport({ scale: 1 });
-        const scale = Math.min(window.innerWidth / base.width, window.innerHeight / base.height);
+        // Math.max = "cover" (fill screen, crop overflow). Math.min = "contain" (fit, letterbox).
+        const scale = Math.max(window.innerWidth / base.width, window.innerHeight / base.height);
         const vp = page.getViewport({ scale });
         canvas.width = vp.width;
         canvas.height = vp.height;
