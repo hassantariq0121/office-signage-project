@@ -19,7 +19,12 @@ HR browser ──► server laptop (Docker) ──► player PCs behind TVs (kio
 
 1. Install **Docker Desktop for Windows** → https://www.docker.com/products/docker-desktop/
 2. Copy this whole folder onto the laptop (e.g. `C:\signage`).
-3. Open `docker-compose.yml` and change `SIGNAGE_PASSWORD` to a real password.
+3. Set the admin password: copy `.env.example` to `.env` and set `SIGNAGE_PASSWORD` in it.
+   (`.env` is git-ignored, so your password is never committed.)
+   ```powershell
+   copy .env.example .env
+   notepad .env
+   ```
 4. Open **PowerShell** in that folder and run:
 
    ```powershell
