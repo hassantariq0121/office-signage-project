@@ -1,0 +1,15 @@
+services:
+  signage:
+    build: .
+    container_name: office-signage
+    restart: always            # auto-starts on boot and after crashes
+    ports:
+      - "8080:8080"            # http://<laptop-ip>:8080
+    environment:
+      # CHANGE THIS before real use:
+      SIGNAGE_PASSWORD: "change-me-please"
+      # Optional: max upload size in MB (default 512)
+      # MAX_UPLOAD_MB: "512"
+    volumes:
+      # Content + playlist persist here on the host, surviving rebuilds/updates.
+      - ./data:/app/data

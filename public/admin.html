@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signage — Manage content</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --blue:#2563eb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between;
+             padding:1rem 1.5rem; border-bottom:1px solid var(--line); }
+    header h1 { font-size:1.1rem; margin:0; }
+    header a, .logout { color:var(--muted); font-size:.85rem; text-decoration:none; background:none; border:0; cursor:pointer; }
+    main { max-width:900px; margin:0 auto; padding:1.5rem; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:1.25rem; margin-bottom:1.5rem; }
+    .panel h2 { margin:0 0 1rem; font-size:1rem; }
+    .row { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+    input[type=file] { color:var(--muted); }
+    input[type=number] { width:80px; padding:.45rem; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+    label { font-size:.85rem; color:var(--muted); }
+    button { padding:.55rem .9rem; border:0; border-radius:8px; background:var(--blue); color:#fff; cursor:pointer; font-size:.9rem; }
+    button.ghost { background:#334155; }
+    button.danger { background:#b91c1c; }
+    button:disabled { opacity:.5; cursor:default; }
+    .item { display:flex; align-items:center; gap:1rem; padding:.75rem; border:1px solid var(--line); border-radius:10px; margin-bottom:.6rem; }
+    .thumb { width:96px; height:56px; object-fit:cover; border-radius:6px; background:#000; flex:none; }
+    .item .meta { flex:1; min-width:0; }
+    .item .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .item .sub { font-size:.78rem; color:var(--muted); }
+    .tag { font-size:.7rem; padding:.1rem .45rem; border-radius:999px; background:#334155; color:var(--muted); }
+    .empty { color:var(--muted); font-size:.9rem; }
+    .hint { color:var(--muted); font-size:.8rem; margin-top:.5rem; }
+    .toolbar { display:flex; gap:.35rem; }
+    .toolbar button { padding:.35rem .55rem; background:#334155; }
+    a.preview { color:#60a5fa; font-size:.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Office Signage</h1>
+    <div class="row">
+      <a class="preview" href="/screen" target="_blank">Preview screen ↗</a>
+      <form method="post" action="/logout" style="margin:0"><button class="logout" type="submit">Log out</button></form>
+    </div>
+  </header>
+
+  <main>
+    <div class="panel">
+      <h2>Add content</h2>
+      <form id="uploadForm">
+        <div class="row">
+          <input type="file" name="files" id="files" accept="image/*,video/*,application/pdf" multiple required />
+          <label>Seconds per slide/page <input type="number" name="duration" id="duration" value="10" min="1" /></label>
+          <button type="submit" id="uploadBtn">Upload</button>
+        </div>
+        <div class="hint">Images, video, and PDFs. A PDF plays one page per slide, each page showing for the seconds set here.
+          Videos always play their full length. Max 512&nbsp;MB per file.</div>
+        <div class="hint" id="uploadStatus"></div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Playlist <span class="tag" id="count">0</span></h2>
+      <div id="list"><div class="empty">Loading…</div></div>
+      <div class="hint">Every TV plays this list top to bottom, then loops. Changes appear on screens within about a minute.</div>
+    </div>
+  </main>
+
+  <script>
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+
+    async function api(method, url, body) {
+      const opts = { method, headers: {} };
+      if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+      const r = await fetch(url, opts);
+      if (r.status === 401) { location.href = '/login'; return null; }
+      return r.json();
+    }
+
+    function render(items) {
+      countEl.textContent = items.length;
+      if (!items.length) { listEl.innerHTML = '<div class="empty">No content yet. Upload something above.</div>'; return; }
+      listEl.innerHTML = '';
+      items.forEach((item, i) => {
+        const row = document.createElement('div');
+        row.className = 'item';
+
+        let thumb;
+        if (item.type === 'video') {
+          thumb = Object.assign(document.createElement('video'), { src: '/uploads/' + item.filename, muted: true });
+        } else if (item.type === 'pdf') {
+          thumb = document.createElement('div');
+          thumb.textContent = 'PDF';
+          thumb.style.cssText = 'display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:.8rem;font-weight:600;';
+        } else {
+          thumb = Object.assign(document.createElement('img'), { src: '/uploads/' + item.filename });
+        }
+        thumb.className = 'thumb';
+
+        let subTiming;
+        if (item.type === 'image') subTiming = ' &middot; ' + item.duration + 's';
+        else if (item.type === 'pdf') subTiming = ' &middot; ' + item.duration + 's / page';
+        else subTiming = ' &middot; full length';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `<div class="name">${escapeHtml(item.originalName || item.filename)}</div>
+          <div class="sub"><span class="tag">${item.type}</span>${subTiming}</div>`;
+
+        const toolbar = document.createElement('div');
+        toolbar.className = 'toolbar';
+        toolbar.innerHTML = `
+          <button data-act="up"   ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button data-act="down" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>`;
+        if (item.type === 'image' || item.type === 'pdf') {
+          const dur = document.createElement('input');
+          dur.type = 'number'; dur.min = '1'; dur.value = item.duration;
+          dur.title = item.type === 'pdf' ? 'Seconds per page' : 'Seconds';
+          dur.style.width = '64px';
+          dur.onchange = () => api('PATCH', '/api/items/' + item.id, { duration: parseInt(dur.value, 10) }).then(d => d && render(d.items));
+          toolbar.appendChild(dur);
+        }
+        const del = document.createElement('button');
+        del.className = 'danger'; del.textContent = 'Delete';
+        del.onclick = () => api('DELETE', '/api/items/' + item.id).then(d => d && render(d.items));
+        toolbar.appendChild(del);
+
+        toolbar.querySelector('[data-act=up]').onclick = () => move(item.id, 'up');
+        toolbar.querySelector('[data-act=down]').onclick = () => move(item.id, 'down');
+
+        row.append(thumb, meta, toolbar);
+        listEl.appendChild(row);
+      });
+    }
+
+    function move(id, dir) {
+      api('POST', '/api/items/' + id + '/move', { dir }).then(d => d && render(d.items));
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const files = document.getElementById('files').files;
+      if (!files.length) return;
+      const fd = new FormData();
+      for (const f of files) fd.append('files', f);
+      fd.append('duration', document.getElementById('duration').value || '10');
+      const btn = document.getElementById('uploadBtn');
+      const status = document.getElementById('uploadStatus');
+      btn.disabled = true; status.textContent = 'Uploading…';
+      try {
+        const r = await fetch('/api/upload', { method: 'POST', body: fd });
+        if (r.status === 401) { location.href = '/login'; return; }
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Upload failed');
+        status.textContent = 'Done.';
+        document.getElementById('files').value = '';
+        render(data.items);
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => (status.textContent = ''), 4000);
+      }
+    });
+
+    api('GET', '/api/playlist').then(d => d && render(d.items));
+  </script>
+</body>
+</html>

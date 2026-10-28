@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signage — Sign in</title>
+  <style>
+    body { margin:0; font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0;
+           display:flex; min-height:100vh; align-items:center; justify-content:center; }
+    .card { background:#1e293b; padding:2rem; border-radius:12px; width:320px; box-shadow:0 10px 40px rgba(0,0,0,.4); }
+    h1 { font-size:1.25rem; margin:0 0 1.25rem; }
+    label { display:block; font-size:.8rem; color:#94a3b8; margin-bottom:.4rem; }
+    input { width:100%; box-sizing:border-box; padding:.7rem; border-radius:8px; border:1px solid #334155;
+            background:#0f172a; color:#e2e8f0; font-size:1rem; }
+    button { margin-top:1.2rem; width:100%; padding:.7rem; border:0; border-radius:8px; background:#2563eb;
+             color:#fff; font-size:1rem; cursor:pointer; }
+    button:hover { background:#1d4ed8; }
+    .err { background:#7f1d1d; color:#fecaca; padding:.6rem .8rem; border-radius:8px; font-size:.85rem; margin-bottom:1rem; }
+  </style>
+</head>
+<body>
+  <form class="card" method="post" action="/login">
+    <h1>Office Signage</h1>
+    <div id="err" class="err" style="display:none">Wrong password, try again.</div>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autofocus required />
+    <button type="submit">Sign in</button>
+  </form>
+  <script>
+    if (new URLSearchParams(location.search).has('error')) {
+      document.getElementById('err').style.display = 'block';
+    }
+  </script>
+</body>
+</html>

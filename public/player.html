@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signage</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: #000; overflow: hidden; cursor: none;
+    }
+    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #stage img, #stage video {
+      max-width: 100%; max-height: 100%;
+      width: 100%; height: 100%;
+      object-fit: contain;   /* change to "cover" to fill and crop */
+      background: #000;
+    }
+    #stage canvas { max-width: 100%; max-height: 100%; background: #000; }
+    .msg {
+      color: #666; font-family: system-ui, sans-serif; font-size: 2vw; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"><div class="msg">Loading…</div></div>
+
+  <script src="/vendor/pdfjs/pdf.min.js"></script>
+  <script>
+    const stage = document.getElementById('stage');
+    let items = [];
+    let version = -1;
+    let idx = 0;
+    let pageTimer = null;
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js';
+    }
+
+    async function fetchPlaylist() {
+      try {
+        const r = await fetch('/api/playlist', { cache: 'no-store' });
+        const data = await r.json();
+        items = Array.isArray(data.items) ? data.items : [];
+        version = data.version;
+        return true;
+      } catch (e) {
+        // Network blip or server restart: keep showing what we have.
+        return false;
+      }
+    }
+
+    function clearStage() { while (stage.firstChild) stage.removeChild(stage.firstChild); }
+
+    function showEmpty() {
+      clearStage();
+      const d = document.createElement('div');
+      d.className = 'msg';
+      d.textContent = 'No content yet. Add some from the admin page.';
+      stage.appendChild(d);
+      setTimeout(async () => { await fetchPlaylist(); play(); }, 10000);
+    }
+
+    function advance() {
+      if (pageTimer) { clearTimeout(pageTimer); pageTimer = null; }
+      idx++;
+      if (idx >= items.length) {
+        // End of loop: refresh the playlist so new uploads appear, then restart.
+        idx = 0;
+        fetchPlaylist().then(play);
+        return;
+      }
+      play();
+    }
+
+    async function playPdf(item) {
+      if (!window.pdfjsLib) return setTimeout(advance, 2000);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      stage.appendChild(canvas);
+      let pdf;
+      try {
+        pdf = await pdfjsLib.getDocument('/uploads/' + item.filename).promise;
+      } catch (e) {
+        return setTimeout(advance, 2000);
+      }
+      const secs = Math.max(1, item.duration || 10) * 1000;
+
+      async function renderPage(n) {
+        let page;
+        try {
+          page = await pdf.getPage(n);
+        } catch (e) {
+          return advance();
+        }
+        const base = page.getViewport({ scale: 1 });
+        const scale = Math.min(window.innerWidth / base.width, window.innerHeight / base.height);
+        const vp = page.getViewport({ scale });
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        try {
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        } catch (e) {
+          return advance();
+        }
+        // Hold this page, then next page, or advance after the last page.
+        pageTimer = setTimeout(() => {
+          if (n < pdf.numPages) renderPage(n + 1);
+          else advance();
+        }, secs);
+      }
+      renderPage(1);
+    }
+
+    function play() {
+      if (!items.length) return showEmpty();
+      if (idx >= items.length) idx = 0;
+      const item = items[idx];
+      clearStage();
+
+      if (item.type === 'pdf') {
+        playPdf(item);
+      } else if (item.type === 'video') {
+        const v = document.createElement('video');
+        v.src = '/uploads/' + item.filename;
+        v.autoplay = true; v.muted = true; v.playsInline = true; v.controls = false;
+        v.onended = advance;
+        v.onerror = () => setTimeout(advance, 2000);
+        stage.appendChild(v);
+        v.play().catch(() => setTimeout(advance, 2000));
+      } else {
+        const im = document.createElement('img');
+        im.onerror = () => setTimeout(advance, 2000);
+        im.src = '/uploads/' + item.filename;
+        stage.appendChild(im);
+        setTimeout(advance, Math.max(1, item.duration || 10) * 1000);
+      }
+    }
+
+    // Poll for content changes in the background; if the version bumps,
+    // the next loop wrap picks up the new list automatically.
+    setInterval(fetchPlaylist, 30000);
+
+    (async () => { await fetchPlaylist(); play(); })();
+  </script>
+</body>
+</html>
