@@ -17,6 +17,10 @@
       background: #000;
     }
     #stage canvas { background: #000; flex: none; }  /* keep intrinsic size; centered + cropped by the stage */
+
+    /* Global zoom knob: 1 = edge-to-edge fill, lower = zoom out with a margin.
+       0.9 = zoomed out ~10%. */
+    #stage img, #stage video, #stage canvas { transform: scale(0.9); transform-origin: center; }
     .msg {
       color: #666; font-family: system-ui, sans-serif; font-size: 2vw; text-align: center;
     }
