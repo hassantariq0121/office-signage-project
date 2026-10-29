@@ -2,10 +2,12 @@
 
 A tiny self-hosted digital-signage system for an office.
 
-- **HR** opens `/admin`, uploads images/video, builds one looping playlist.
-- **Every TV** runs a browser in kiosk mode pointed at `/screen` and loops that playlist, full screen.
-- Content is **identical on every screen** (no per-section targeting — by design).
-- Everything runs on your **LAN**. No internet, no cloud, no subscription.
+- **HR** opens `/admin`, picks a **site**, and builds that site's looping playlist.
+- **Each TV** runs a browser in kiosk mode pointed at `/screen?site=<KEY>` and loops that site's playlist, full screen.
+- **Per-site content:** each location has its own playlist; one server drives them all.
+- Everything runs on your **LAN/WAN**. No internet, no cloud, no subscription.
+
+Sites are defined in `server.js` (`DEFAULT_SITES`). Defaults: `078` West Texas, `059` Denver, `066` New Mexico.
 
 ```
 HR browser ──► server laptop (Docker) ──► player PCs behind TVs (kiosk browser → /screen)
@@ -75,10 +77,12 @@ See **KIOSK-SETUP.md** for copy-paste steps per device type.
 
 ## What HR does day to day
 
-1. Open `http://<laptop-ip>:8080/admin`, sign in.
-2. Upload images, video, or PDFs. A PDF plays one page per slide (each page shows for the "seconds per slide/page" value). No need to convert decks anymore — export your slides to PDF and upload that.
-3. Reorder with ↑/↓, set per-image seconds, delete what's stale.
-4. Screens pick up changes automatically within about a minute. Nothing to touch on the TVs.
+1. Open `http://<server-ip>:8080/admin`, sign in.
+2. **Pick the site** at the top (e.g. West Texas, Denver, New Mexico). Everything below applies to that site only.
+3. Upload images, video, or PDFs. A PDF plays one page per slide (each page shows for the "seconds per slide/page" value). Export your slides to PDF and upload that.
+4. Reorder with ↑/↓, set per-image/page seconds, delete what's stale.
+5. The page also shows the **player URL for that site** — that's what its TVs point at.
+6. That site's screens pick up changes automatically within about a minute.
 
 ---
 
@@ -86,5 +90,5 @@ See **KIOSK-SETUP.md** for copy-paste steps per device type.
 
 - **Single shared login.** One password for the admin area. Separate HR/IT roles can be added later.
 - **No HTTPS.** Fine for a trusted LAN. If you ever expose this beyond the LAN, put it behind a reverse proxy with TLS — but you shouldn't expose it.
-- **Same content everywhere.** No screen groups. If you later want per-section content, the player already loads a per-screen URL (`/screen`), so adding groups is a contained change.
+- **Per-site playlists.** Each site (`078`/`059`/`066`) has its own content; one server drives them all. Add or rename sites in `DEFAULT_SITES` in `server.js`.
 - **Content types:** images, video, and PDF. A PDF renders one page per slide in the loop.

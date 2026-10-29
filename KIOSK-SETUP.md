@@ -1,12 +1,17 @@
 # Player (kiosk) setup
 
-Each TV needs a device that boots straight into a browser locked to:
+Each TV needs a device that boots straight into a browser locked to its **site's** URL:
 
 ```
-http://<laptop-ip>:8080/screen
+http://<server-ip>:8080/screen?site=<KEY>
 ```
 
-Replace `<laptop-ip>` with the server laptop's static IP (e.g. `192.168.1.50`).
+Replace `<server-ip>` with the server's static IP (e.g. `10.25.182.71`) and `<KEY>` with the site code:
+- West Texas: `http://10.25.182.71:8080/screen?site=078`
+- Denver: `http://10.25.182.71:8080/screen?site=059`
+- New Mexico: `http://10.25.182.71:8080/screen?site=066`
+
+Point each TV at the URL for the site it lives in.
 
 The goal for every device: **auto-power-on after a power cut → auto-launch the browser in kiosk mode → auto-relaunch if it ever closes.** That way a wall-mounted TV never needs a lift and a maintenance ticket.
 
@@ -33,7 +38,7 @@ Save this as `signage-kiosk.bat` and put it in the Startup folder
 start /wait "" "C:\Program Files\Google\Chrome\Application\chrome.exe" ^
   --kiosk --incognito --noerrdialogs --disable-session-crashed-bubble ^
   --disable-infobars --check-for-update-interval=604800 ^
-  "http://192.168.1.50:8080/screen"
+  "http://10.25.182.71:8080/screen?site=078"
 timeout /t 3 /nobreak >nul
 goto loop
 ```
@@ -67,7 +72,7 @@ unclutter -idle 0 &                         # hide the mouse cursor
 while true; do
   chromium-browser --kiosk --incognito --noerrdialogs \
     --disable-session-crashed-bubble --disable-infobars \
-    "http://192.168.1.50:8080/screen"
+    "http://10.25.182.71:8080/screen?site=078"
   sleep 3
 done
 ```
@@ -94,7 +99,7 @@ Enable desktop auto-login via `sudo raspi-config` → System Options → Boot / 
 Fire OS is locked down — you can't run `chrome --kiosk`. Use a kiosk-browser app:
 
 1. Enable developer options, install a **kiosk browser app** (e.g. "Fully Kiosk Browser" or similar) from the Appstore or via sideload.
-2. Set its start URL to `http://192.168.1.50:8080/screen` and enable its kiosk / auto-start / screen-always-on options.
+2. Set its start URL to `http://10.25.182.71:8080/screen?site=078` (use the site code for that TV's location) and enable its kiosk / auto-start / screen-always-on options.
 3. The Fire Stick is USB-powered, so it **boots automatically when power returns** — the power-cut case is handled, though kiosk lockdown is fiddlier than on a mini PC or Pi.
 
 ---

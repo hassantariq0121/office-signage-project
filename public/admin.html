@@ -18,6 +18,7 @@
     .row { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
     input[type=file] { color:var(--muted); }
     input[type=number] { width:80px; padding:.45rem; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+    select { padding:.5rem .7rem; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font-size:1rem; }
     label { font-size:.85rem; color:var(--muted); }
     button { padding:.55rem .9rem; border:0; border-radius:8px; background:var(--blue); color:#fff; cursor:pointer; font-size:.9rem; }
     button.ghost { background:#334155; }
@@ -34,20 +35,34 @@
     .toolbar { display:flex; gap:.35rem; }
     .toolbar button { padding:.35rem .55rem; background:#334155; }
     a.preview { color:#60a5fa; font-size:.85rem; }
+    .siteurl { font-family:ui-monospace,monospace; font-size:.8rem; color:#cbd5e1; background:var(--bg);
+               border:1px solid var(--line); border-radius:6px; padding:.4rem .6rem; word-break:break-all; }
   </style>
 </head>
 <body>
   <header>
     <h1>Office Signage</h1>
     <div class="row">
-      <a class="preview" href="/screen" target="_blank">Preview screen ↗</a>
+      <a class="preview" id="previewLink" href="#" target="_blank">Preview this site's screen ↗</a>
       <form method="post" action="/logout" style="margin:0"><button class="logout" type="submit">Log out</button></form>
     </div>
   </header>
 
   <main>
     <div class="panel">
-      <h2>Add content</h2>
+      <h2>Site</h2>
+      <div class="row">
+        <label>Managing content for:
+          <select id="siteSelect"></select>
+        </label>
+      </div>
+      <div class="hint">Each site has its own playlist. Point that site's TVs at the URL below.</div>
+      <div class="hint" style="margin-top:.6rem">Player URL for this site:</div>
+      <div class="siteurl" id="siteUrl">—</div>
+    </div>
+
+    <div class="panel">
+      <h2>Add content to <span id="siteNameUpload">this site</span></h2>
       <form id="uploadForm">
         <div class="row">
           <input type="file" name="files" id="files" accept="image/*,video/*,application/pdf" multiple required />
@@ -63,13 +78,20 @@
     <div class="panel">
       <h2>Playlist <span class="tag" id="count">0</span></h2>
       <div id="list"><div class="empty">Loading…</div></div>
-      <div class="hint">Every TV plays this list top to bottom, then loops. Changes appear on screens within about a minute.</div>
+      <div class="hint">This site's TVs play this list top to bottom, then loop. Changes appear on screens within about a minute.</div>
     </div>
   </main>
 
   <script>
     const listEl = document.getElementById('list');
     const countEl = document.getElementById('count');
+    const siteSelect = document.getElementById('siteSelect');
+    const siteUrlEl = document.getElementById('siteUrl');
+    const previewLink = document.getElementById('previewLink');
+    const siteNameUpload = document.getElementById('siteNameUpload');
+
+    let currentSite = null;
+    let sites = [];
 
     async function api(method, url, body) {
       const opts = { method, headers: {} };
@@ -79,9 +101,44 @@
       return r.json();
     }
 
+    function updateSiteUrl() {
+      const url = location.origin + '/screen?site=' + currentSite;
+      siteUrlEl.textContent = url;
+      previewLink.href = '/screen?site=' + currentSite;
+      const s = sites.find((x) => x.key === currentSite);
+      siteNameUpload.textContent = s ? s.name + ' (' + s.key + ')' : 'this site';
+    }
+
+    async function loadSites() {
+      const data = await api('GET', '/api/sites');
+      if (!data) return;
+      sites = data.sites || [];
+      siteSelect.innerHTML = sites
+        .map((s) => `<option value="${s.key}">${escapeHtml(s.name)} (${s.key})</option>`)
+        .join('');
+      const saved = localStorage.getItem('signage.site');
+      currentSite = (saved && sites.some((s) => s.key === saved)) ? saved : (sites[0] && sites[0].key);
+      siteSelect.value = currentSite;
+      updateSiteUrl();
+      await loadPlaylist();
+    }
+
+    async function loadPlaylist() {
+      if (!currentSite) return;
+      const data = await api('GET', '/api/playlist?site=' + encodeURIComponent(currentSite));
+      if (data) render(data.items || []);
+    }
+
+    siteSelect.addEventListener('change', () => {
+      currentSite = siteSelect.value;
+      localStorage.setItem('signage.site', currentSite);
+      updateSiteUrl();
+      loadPlaylist();
+    });
+
     function render(items) {
       countEl.textContent = items.length;
-      if (!items.length) { listEl.innerHTML = '<div class="empty">No content yet. Upload something above.</div>'; return; }
+      if (!items.length) { listEl.innerHTML = '<div class="empty">No content yet for this site. Upload something above.</div>'; return; }
       listEl.innerHTML = '';
       items.forEach((item, i) => {
         const row = document.createElement('div');
@@ -119,12 +176,12 @@
           dur.type = 'number'; dur.min = '1'; dur.value = item.duration;
           dur.title = item.type === 'pdf' ? 'Seconds per page' : 'Seconds';
           dur.style.width = '64px';
-          dur.onchange = () => api('PATCH', '/api/items/' + item.id, { duration: parseInt(dur.value, 10) }).then(d => d && render(d.items));
+          dur.onchange = () => api('PATCH', '/api/items/' + item.id, { site: currentSite, duration: parseInt(dur.value, 10) }).then(d => d && render(d.items));
           toolbar.appendChild(dur);
         }
         const del = document.createElement('button');
         del.className = 'danger'; del.textContent = 'Delete';
-        del.onclick = () => api('DELETE', '/api/items/' + item.id).then(d => d && render(d.items));
+        del.onclick = () => api('DELETE', '/api/items/' + item.id + '?site=' + encodeURIComponent(currentSite)).then(d => d && render(d.items));
         toolbar.appendChild(del);
 
         toolbar.querySelector('[data-act=up]').onclick = () => move(item.id, 'up');
@@ -136,7 +193,7 @@
     }
 
     function move(id, dir) {
-      api('POST', '/api/items/' + id + '/move', { dir }).then(d => d && render(d.items));
+      api('POST', '/api/items/' + id + '/move', { site: currentSite, dir }).then(d => d && render(d.items));
     }
 
     function escapeHtml(s) {
@@ -146,10 +203,11 @@
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const files = document.getElementById('files').files;
-      if (!files.length) return;
+      if (!files.length || !currentSite) return;
       const fd = new FormData();
       for (const f of files) fd.append('files', f);
       fd.append('duration', document.getElementById('duration').value || '10');
+      fd.append('site', currentSite);
       const btn = document.getElementById('uploadBtn');
       const status = document.getElementById('uploadStatus');
       btn.disabled = true; status.textContent = 'Uploading…';
@@ -169,7 +227,7 @@
       }
     });
 
-    api('GET', '/api/playlist').then(d => d && render(d.items));
+    loadSites();
   </script>
 </body>
 </html>

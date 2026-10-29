@@ -3,10 +3,12 @@
 /*
  * Office Signage Server
  * ---------------------
- * A tiny self-hosted digital-signage server.
- *   - HR logs into /admin to upload content (images + video) and manage the playlist.
- *   - Every TV player loads /screen and loops the same playlist, full screen.
- *   - Players poll /api/playlist, so new content appears automatically with no restart.
+ * A tiny self-hosted digital-signage server with PER-SITE playlists.
+ *   - HR logs into /admin, picks a site, and manages that site's playlist (images/video/PDF).
+ *   - Each TV loads /screen?site=<KEY> and loops that site's playlist, full screen.
+ *   - Players poll /api/playlist?site=<KEY>, so new content appears automatically.
+ *
+ * One server serves every site (e.g. a whole region) over the LAN/WAN.
  *
  * Storage is a single JSON file (data/db.json) plus the uploaded files (data/uploads).
  * No database engine, no native modules: runs anywhere Node runs, builds cleanly in Docker.
@@ -20,7 +22,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 
 // ---------------------------------------------------------------------------
-// Config (override with environment variables in docker-compose.yml)
+// Config
 // ---------------------------------------------------------------------------
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const ADMIN_PASSWORD = process.env.SIGNAGE_PASSWORD || 'signage';
@@ -31,33 +33,72 @@ const DATA_DIR = path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
+// Sites (locations) this server drives. Add rows here to add a site.
+// key = short code used in the player URL (?site=KEY). Keep it URL-safe.
+const DEFAULT_SITES = [
+  { key: '078', name: 'West Texas' },
+  { key: '059', name: 'Denver' },
+  { key: '066', name: 'New Mexico' },
+];
+// The site that legacy (single-playlist) content migrates into, if any.
+const HOME_SITE = '078';
+
 if (ADMIN_PASSWORD === 'signage') {
   console.warn('\n  WARNING: using the default admin password "signage".');
-  console.warn('  Set SIGNAGE_PASSWORD in docker-compose.yml before real use.\n');
+  console.warn('  Set SIGNAGE_PASSWORD in the .env file before real use.\n');
 }
 
 // ---------------------------------------------------------------------------
-// Tiny JSON persistence
+// Tiny JSON persistence (per-site playlists)
 // ---------------------------------------------------------------------------
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 function loadDb() {
+  let raw = null;
   try {
-    return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    raw = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
   } catch (e) {
-    return { items: [], version: 0 };
+    raw = null;
   }
+  if (!raw || typeof raw !== 'object') raw = {};
+
+  // Migrate the old single-playlist format { items: [...] } into HOME_SITE.
+  let legacyItems = null;
+  if (Array.isArray(raw.items) && !raw.sites) {
+    legacyItems = raw.items;
+  }
+  if (!raw.sites || typeof raw.sites !== 'object') raw.sites = {};
+
+  // Ensure every default site exists.
+  for (const s of DEFAULT_SITES) {
+    if (!raw.sites[s.key]) raw.sites[s.key] = { name: s.name, version: 0, items: [] };
+    if (!raw.sites[s.key].name) raw.sites[s.key].name = s.name;
+    if (!Array.isArray(raw.sites[s.key].items)) raw.sites[s.key].items = [];
+    if (typeof raw.sites[s.key].version !== 'number') raw.sites[s.key].version = 0;
+  }
+
+  if (legacyItems && raw.sites[HOME_SITE]) {
+    raw.sites[HOME_SITE].items = legacyItems.concat(raw.sites[HOME_SITE].items);
+  }
+  delete raw.items;
+  delete raw.version;
+  return raw;
 }
 
-function saveDb(db) {
-  db.version = (db.version || 0) + 1; // bumped so players notice changes
+function saveDb() {
   fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
 }
 
 let db = loadDb();
+saveDb(); // normalize the file on first run (adds any new sites)
+
+function getSite(key) {
+  if (!key) return null;
+  return db.sites[String(key)] || null;
+}
 
 // ---------------------------------------------------------------------------
-// Uploads (images + video only, size-limited, safe generated filenames)
+// Uploads (images + video + PDF, size-limited, safe generated filenames)
 // ---------------------------------------------------------------------------
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
@@ -111,7 +152,7 @@ function requireAuth(req, res, next) {
 // --- Public: uploaded media (needed by the player) ---
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '1h' }));
 
-// --- Public: pdf.js library, served from node_modules (for rendering PDFs in the player) ---
+// --- Public: pdf.js library (for rendering PDFs in the player) ---
 app.use(
   '/vendor/pdfjs',
   express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'legacy', 'build'), {
@@ -121,19 +162,36 @@ app.use(
 
 // --- Public: the player page every TV loads ---
 app.get('/screen', (req, res) => res.sendFile(path.join(__dirname, 'public', 'player.html')));
-app.get('/', (req, res) => res.redirect(req.session && req.session.authed ? '/admin' : '/screen'));
+app.get('/', (req, res) => res.redirect(req.session && req.session.authed ? '/admin' : '/admin'));
 
-// --- Public: the playlist the player polls ---
+// --- Public: list of sites (used by player + admin) ---
+app.get('/api/sites', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    sites: Object.entries(db.sites).map(([key, s]) => ({
+      key,
+      name: s.name,
+      count: s.items.length,
+    })),
+  });
+});
+
+// --- Public: the playlist a player polls (per site) ---
 app.get('/api/playlist', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ version: db.version || 0, items: db.items });
+  const site = getSite(req.query.site);
+  if (!site) {
+    return res
+      .status(404)
+      .json({ error: 'unknown or missing site', sites: Object.keys(db.sites) });
+  }
+  res.json({ site: String(req.query.site), name: site.name, version: site.version, items: site.items });
 });
 
 // --- Auth ---
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
 app.post('/login', (req, res) => {
   const supplied = String(req.body.password || '');
-  // constant-time compare to avoid leaking length/timing
   const a = Buffer.from(supplied);
   const b = Buffer.from(ADMIN_PASSWORD);
   const match = a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -150,54 +208,69 @@ app.get('/admin', requireAuth, (req, res) =>
   res.sendFile(path.join(__dirname, 'public', 'admin.html'))
 );
 
+// Upload to a site's playlist. Site comes from the form field "site".
 app.post('/api/upload', requireAuth, upload.array('files', 20), (req, res) => {
+  const site = getSite(req.body.site);
+  if (!site) return res.status(400).json({ error: 'unknown or missing site' });
   const defaultDuration = parseInt(req.body.duration || '10', 10) || 10;
   for (const f of req.files || []) {
-    db.items.push({
+    site.items.push({
       id: crypto.randomUUID(),
       filename: f.filename,
       originalName: f.originalname,
       type: typeFor(f.mimetype),
-      duration: defaultDuration, // seconds per image, or per PDF page; ignored for video
+      duration: defaultDuration, // seconds per image / per PDF page; ignored for video
     });
   }
-  saveDb(db);
-  res.json({ ok: true, items: db.items });
+  site.version++;
+  saveDb();
+  res.json({ ok: true, items: site.items });
 });
 
+// Delete an item from a site. Site comes from ?site=KEY.
 app.delete('/api/items/:id', requireAuth, (req, res) => {
-  const item = db.items.find((i) => i.id === req.params.id);
+  const site = getSite(req.query.site);
+  if (!site) return res.status(400).json({ error: 'unknown or missing site' });
+  const item = site.items.find((i) => i.id === req.params.id);
   if (item) {
-    const p = path.join(UPLOAD_DIR, item.filename);
-    fs.rm(p, { force: true }, () => {});
-    db.items = db.items.filter((i) => i.id !== req.params.id);
-    saveDb(db);
+    fs.rm(path.join(UPLOAD_DIR, item.filename), { force: true }, () => {});
+    site.items = site.items.filter((i) => i.id !== req.params.id);
+    site.version++;
+    saveDb();
   }
-  res.json({ ok: true, items: db.items });
+  res.json({ ok: true, items: site.items });
 });
 
+// Change an item's duration. Site + duration come from the JSON body.
 app.patch('/api/items/:id', requireAuth, (req, res) => {
-  const item = db.items.find((i) => i.id === req.params.id);
+  const site = getSite(req.body.site);
+  if (!site) return res.status(400).json({ error: 'unknown or missing site' });
+  const item = site.items.find((i) => i.id === req.params.id);
   if (item && req.body.duration != null) {
     item.duration = Math.max(1, parseInt(req.body.duration, 10) || item.duration);
-    saveDb(db);
+    site.version++;
+    saveDb();
   }
-  res.json({ ok: true, items: db.items });
+  res.json({ ok: true, items: site.items });
 });
 
-// Reorder: move an item up or down
+// Reorder within a site. Site + dir come from the JSON body.
 app.post('/api/items/:id/move', requireAuth, (req, res) => {
-  const i = db.items.findIndex((x) => x.id === req.params.id);
+  const site = getSite(req.body.site);
+  if (!site) return res.status(400).json({ error: 'unknown or missing site' });
+  const items = site.items;
+  const i = items.findIndex((x) => x.id === req.params.id);
   const dir = req.body.dir === 'up' ? -1 : 1;
   const j = i + dir;
-  if (i >= 0 && j >= 0 && j < db.items.length) {
-    [db.items[i], db.items[j]] = [db.items[j], db.items[i]];
-    saveDb(db);
+  if (i >= 0 && j >= 0 && j < items.length) {
+    [items[i], items[j]] = [items[j], items[i]];
+    site.version++;
+    saveDb();
   }
-  res.json({ ok: true, items: db.items });
+  res.json({ ok: true, items: site.items });
 });
 
-// Multer / generic error handler (e.g. file too large, wrong type)
+// Multer / generic error handler
 app.use((err, req, res, next) => {
   if (err) {
     const msg = err.code === 'LIMIT_FILE_SIZE' ? `File too large (max ${MAX_UPLOAD_MB} MB)` : err.message;
@@ -209,6 +282,8 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Office Signage running on http://0.0.0.0:${PORT}`);
-  console.log(`  Admin:  http://<this-laptop-ip>:${PORT}/admin`);
-  console.log(`  Screen: http://<this-laptop-ip>:${PORT}/screen`);
+  console.log(`  Admin:  http://<server-ip>:${PORT}/admin`);
+  for (const s of DEFAULT_SITES) {
+    console.log(`  ${s.name} (${s.key}): http://<server-ip>:${PORT}/screen?site=${s.key}`);
+  }
 });
