@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 790" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#334155"/>
+    </marker>
+    <marker id="arrowgray" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1040" height="790" fill="#f8fafc"/>
+  <text x="520" y="38" text-anchor="middle" font-size="23" font-weight="700" fill="#0f172a">Office Digital Signage — Architecture</text>
+  <text x="520" y="60" text-anchor="middle" font-size="13" fill="#64748b">One in-house server drives per-site playlists across the Southern Rockies region</text>
+
+  <!-- HR / Admin -->
+  <rect x="60" y="86" width="250" height="86" rx="12" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+  <text x="185" y="116" text-anchor="middle" font-size="15" font-weight="700" fill="#78350f">HR / Admin</text>
+  <text x="185" y="137" text-anchor="middle" font-size="12" fill="#92400e">Web browser</text>
+  <text x="185" y="155" text-anchor="middle" font-size="12" fill="#92400e">uploads &amp; manages per site</text>
+
+  <!-- Git -->
+  <rect x="730" y="86" width="250" height="86" rx="12" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+  <text x="855" y="116" text-anchor="middle" font-size="15" font-weight="700" fill="#334155">Private Git Repo</text>
+  <text x="855" y="137" text-anchor="middle" font-size="12" fill="#475569">GitHub (private)</text>
+  <text x="855" y="155" text-anchor="middle" font-size="12" fill="#475569">disaster recovery: clone / pull</text>
+
+  <!-- Server outer -->
+  <rect x="210" y="210" width="620" height="162" rx="14" fill="#dbeafe" stroke="#2563eb" stroke-width="2.5"/>
+  <text x="520" y="236" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">SIGNAGE SERVER</text>
+  <text x="520" y="255" text-anchor="middle" font-size="11.5" fill="#1d4ed8">Windows laptop · Docker (auto-restart) · VLAN90 · static 10.25.182.71:8080</text>
+
+  <rect x="228" y="272" width="186" height="84" rx="10" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="321" y="302" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e3a8a">Admin portal /admin</text>
+  <text x="321" y="321" text-anchor="middle" font-size="11" fill="#475569">password-protected</text>
+  <text x="321" y="338" text-anchor="middle" font-size="11" fill="#475569">pick site · upload · order</text>
+
+  <rect x="427" y="272" width="186" height="84" rx="10" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="520" y="302" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e3a8a">Node.js + Express</text>
+  <text x="520" y="321" text-anchor="middle" font-size="11" fill="#475569">app in Docker container</text>
+  <text x="520" y="338" text-anchor="middle" font-size="11" fill="#475569">serves pages + API</text>
+
+  <rect x="626" y="272" width="186" height="84" rx="10" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="719" y="300" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e3a8a">Per-site playlists</text>
+  <text x="719" y="319" text-anchor="middle" font-size="11" fill="#475569">JSON store + media</text>
+  <text x="719" y="336" text-anchor="middle" font-size="11" fill="#475569">images · video · PDF</text>
+
+  <!-- HR -> server -->
+  <path d="M185,172 L185,236 L226,236" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="150" y="200" font-size="11" fill="#334155">login · upload</text>
+
+  <!-- Git -> server (dotted) -->
+  <path d="M855,172 L855,240 L832,240" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowgray)"/>
+  <text x="862" y="200" font-size="11" fill="#64748b">rebuild in minutes</text>
+
+  <!-- Server -> WAN -->
+  <path d="M520,372 L520,420" fill="none" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="530" y="400" font-size="11" fill="#334155">/screen?site=KEY · /api/playlist</text>
+
+  <!-- WAN -->
+  <rect x="360" y="420" width="320" height="56" rx="28" fill="#99f6e4" stroke="#0d9488" stroke-width="2.5"/>
+  <text x="520" y="447" text-anchor="middle" font-size="15" font-weight="700" fill="#134e4a">Sysco WAN / LAN</text>
+  <text x="520" y="465" text-anchor="middle" font-size="11" fill="#115e59">internal network — reaches all three sites</text>
+
+  <!-- WAN -> players -->
+  <path d="M460,476 L180,520" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M520,476 L520,520" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M580,476 L860,520" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Site 078 -->
+  <rect x="60" y="522" width="240" height="78" rx="12" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+  <text x="180" y="548" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Site 078 — West Texas</text>
+  <text x="180" y="568" text-anchor="middle" font-size="11.5" fill="#166534">Mini PC · Chrome kiosk</text>
+  <text x="180" y="585" text-anchor="middle" font-size="11.5" fill="#166534">?site=078</text>
+  <rect x="100" y="638" width="160" height="50" rx="8" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="180" y="668" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">Area TVs (loop)</text>
+  <path d="M180,600 L180,636" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Site 059 -->
+  <rect x="400" y="522" width="240" height="78" rx="12" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+  <text x="520" y="548" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Site 059 — Denver</text>
+  <text x="520" y="568" text-anchor="middle" font-size="11.5" fill="#166534">Mini PC · Chrome kiosk</text>
+  <text x="520" y="585" text-anchor="middle" font-size="11.5" fill="#166534">?site=059</text>
+  <rect x="440" y="638" width="160" height="50" rx="8" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="520" y="668" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">Area TVs (loop)</text>
+  <path d="M520,600 L520,636" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Site 066 -->
+  <rect x="740" y="522" width="240" height="78" rx="12" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/>
+  <text x="860" y="548" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Site 066 — New Mexico</text>
+  <text x="860" y="568" text-anchor="middle" font-size="11.5" fill="#166534">Mini PC · Chrome kiosk</text>
+  <text x="860" y="585" text-anchor="middle" font-size="11.5" fill="#166534">?site=066</text>
+  <rect x="780" y="638" width="160" height="50" rx="8" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+  <text x="860" y="668" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">Area TVs (loop)</text>
+  <path d="M860,600 L860,636" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- footnote -->
+  <text x="520" y="730" text-anchor="middle" font-size="12" fill="#475569">One server drives all sites · each TV loops its site's playlist full-screen · new uploads appear within ~1 min</text>
+  <text x="520" y="750" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">All traffic internal — no cloud, no subscription, existing hardware</text>
+</svg>
